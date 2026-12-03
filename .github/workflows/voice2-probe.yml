@@ -8,15 +8,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          B=https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models
-          curl -fsSL $B/nabra-82m-arabic-int8.tar.bz2 | tar xj
-          find . -maxdepth 3 -type f | grep -v '^./\.git' | head -40
-          for f in $(find . -maxdepth 3 -name 'README*' -o -maxdepth 3 -name '*.md' -o -maxdepth 3 -name 'LICENSE*'); do echo "== $f"; head -c 2500 $f; echo; done
-          pip -q install onnx
+          pip -q install huggingface_hub
           python3 - <<'PY'
-          import onnx,glob
-          for f in glob.glob('**/*.onnx',recursive=True):
-              m=onnx.load(f,load_external_data=False)
-              print(f,[i.name for i in m.graph.input],[(p.key,p.value[:120]) for p in m.metadata_props])
+          from huggingface_hub import list_repo_files, hf_hub_download, model_info
+          import json
+          for r in ['neurlang/piper-onnx-zayd0-arabic-diacritized','kimbolingo/arabic-piper-tts','vadimbelsky/arabic-emirati-female-piper','facebook/mms-tts-ara']:
+              try:
+                  fs=list_repo_files(r); mi=model_info(r)
+                  print('##',r,fs[:20], 'license:',[t for t in mi.tags if t.startswith('license')])
+                  for f in fs:
+                      if f.endswith('.onnx.json') or f=='config.json' or f=='vocab.json':
+                          j=json.load(open(hf_hub_download(r,f)))
+                          if 'phoneme_type' in j: print(f,'phoneme_type',j.get('phoneme_type'),'espeak',j.get('espeak'),'n',len(j.get('phoneme_id_map',{})), list(j.get('phoneme_id_map',{}))[:70])
+                          elif f=='vocab.json': print('vocab',len(j),list(j)[:60])
+                          else: print(f,{k:j[k] for k in list(j)[:12]})
+                  for f in fs:
+                      if f.lower().startswith('readme'): print(open(hf_hub_download(r,f)).read()[:1500])
+              except Exception as e: print(r,'ERR',e)
           PY
-          ls */ ; head -30 */tokens.txt 2>/dev/null || true
