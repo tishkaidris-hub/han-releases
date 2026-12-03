@@ -1,0 +1,44 @@
+name: Publish Han speaking voices (voice-2)
+on:
+  push:
+    branches: [incoming]
+    paths: ['.github/workflows/voice2.yml']
+permissions:
+  contents: write
+jobs:
+  voice2:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build voice-2 (Kurdish Sorani speech for Han, offline)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          if gh release view voice-2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo exists; exit 0; fi
+          pip -q install huggingface_hub onnx
+          python3 - <<'PY'
+          from huggingface_hub import hf_hub_download
+          import json, onnx, shutil
+          r = 'RevgeAI/vekol-tts-ckb-edge'
+          j = json.load(open(hf_hub_download(r, 'model.onnx.json')))
+          m = onnx.load(hf_hub_download(r, 'model.onnx'))
+          # character input, Piper-style: ^ _ c _ c _ ... $  (bos=^, blank=_, eos=$)
+          pm = j['phoneme_id_map']
+          meta = {'model_type': 'vits', 'comment': 'piper', 'frontend': 'characters', 'language': 'Central Kurdish',
+                  'voice': 'ckb', 'sample_rate': str(j['audio']['sample_rate']), 'add_blank': '1', 'use_eos_bos': '1',
+                  'bos_id': str(pm['^'][0]), 'eos_id': str(pm['$'][0]), 'blank_id': str(pm['_'][0]), 'pad_id': str(pm['_'][0]),
+                  'n_speakers': str(j.get('num_speakers', 1)), 'punctuation': '! " - . : ، ؛ ؟'}
+          del m.metadata_props[:]
+          for k, v in meta.items():
+              p = m.metadata_props.add(); p.key = k; p.value = v
+          onnx.save(m, 'tts-ckb.onnx')
+          with open('tts-ckb-tokens.txt', 'w', encoding='utf-8') as f:
+              for sym, ids in pm.items():
+                  if sym == '\n': continue
+                  f.write(f'{sym} {ids[0]}\n')
+          shutil.copy(hf_hub_download(r, 'NOTICE'), 'tts-ckb-NOTICE.txt')
+          print(meta)
+          PY
+          ls -la tts-ckb*
+          sha256sum tts-ckb.onnx tts-ckb-tokens.txt > SHA256SUMS
+          gh release create voice-2 tts-ckb.onnx tts-ckb-tokens.txt tts-ckb-NOTICE.txt SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "Han speaking voice 2 (Kurdish Sorani)" --notes "Offline Sorani speech for Han: Vekol-TTS ckb edge by Revge (CC-BY-NC 4.0, NON-COMMERCIAL; see tts-ckb-NOTICE.txt), repackaged with sherpa-onnx metadata (character input). To be replaced by RT's own voice." --target main
