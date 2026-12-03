@@ -1,0 +1,27 @@
+name: Probe Han voice models (no release)
+on:
+  push:
+    branches: [incoming]
+    paths: ['.github/workflows/voice2-probe.yml']
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set -x
+          pip -q install huggingface_hub onnx
+          python3 - <<'PY'
+          from huggingface_hub import list_repo_files, hf_hub_download
+          import json, onnx
+          r='RevgeAI/vekol-tts-ckb-edge'
+          print(list_repo_files(r))
+          j=json.load(open(hf_hub_download(r,'model.onnx.json')))
+          print({k:v for k,v in j.items() if k!='phoneme_id_map'})
+          m=j.get('phoneme_id_map',{}); print(len(m)); print(list(m.items())[:80])
+          p=hf_hub_download(r,'vekol_tts.py'); print(open(p).read()[:6000])
+          mo=onnx.load(hf_hub_download(r,'model.onnx'))
+          print([ (i.name,[d.dim_param or d.dim_value for d in i.type.tensor_type.shape.dim]) for i in mo.graph.input])
+          print([(x.key,x.value[:80]) for x in mo.metadata_props])
+          PY
+          B=https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models
+          curl -fsSL $B/vits-piper-ar_JO-kareem-medium.tar.bz2 | tar xj && ls -la vits-piper-ar_JO-kareem-medium | head && du -sh vits-piper-ar_JO-kareem-medium
