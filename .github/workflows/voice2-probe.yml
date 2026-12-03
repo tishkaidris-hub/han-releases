@@ -7,23 +7,16 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh api --paginate repos/k2-fsa/sherpa-onnx/releases/tags/tts-models --jq '.assets[]|[.name,.size]|@tsv' > all.txt || true
-          wc -l all.txt; grep -i -E "ar_|arab|-ara|ckb|kurd|kmr|mms" all.txt | head -60
-          pip -q install huggingface_hub
+      - run: |
+          B=https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models
+          curl -fsSL $B/nabra-82m-arabic-int8.tar.bz2 | tar xj
+          find . -maxdepth 3 -type f | grep -v '^./\.git' | head -40
+          for f in $(find . -maxdepth 3 -name 'README*' -o -maxdepth 3 -name '*.md' -o -maxdepth 3 -name 'LICENSE*'); do echo "== $f"; head -c 2500 $f; echo; done
+          pip -q install onnx
           python3 - <<'PY'
-          from huggingface_hub import HfApi, hf_hub_download
-          import json
-          api=HfApi()
-          for q in ['piper arabic','arabic tts onnx','mms-tts-ara','vits arabic']:
-              try:
-                  print(q, [m.id for m in api.list_models(search=q, limit=15)])
-              except Exception as e: print(q,e)
-          r='RevgeAI/vekol-tts-ckb-edge'
-          j=json.load(open(hf_hub_download(r,'model.onnx.json')))
-          print(j['phoneme_id_map'])
-          print(open(hf_hub_download(r,'README.md')).read()[:4000])
-          print(open(hf_hub_download(r,'NOTICE')).read()[:2000])
+          import onnx,glob
+          for f in glob.glob('**/*.onnx',recursive=True):
+              m=onnx.load(f,load_external_data=False)
+              print(f,[i.name for i in m.graph.input],[(p.key,p.value[:120]) for p in m.metadata_props])
           PY
+          ls */ ; head -30 */tokens.txt 2>/dev/null || true
